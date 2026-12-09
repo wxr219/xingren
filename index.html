@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#f6f8fb" />
+  <title>杏仁的碎碎念</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 顶部背景装饰 -->
+  <div class="bg-decor" aria-hidden="true">
+    <span class="blob blob-blue"></span>
+    <span class="blob blob-pink"></span>
+    <span class="dot dot-1"></span>
+    <span class="dot dot-2"></span>
+    <span class="dot dot-3"></span>
+    <span class="spark">✧</span>
+    <span class="spark spark-2">✿</span>
+    <span class="spark spark-3">♡</span>
+  </div>
+
+  <!-- 顶部横幅 -->
+  <header class="hero">
+    <div class="hero-avatar" id="heroAvatar" title="杏仁">杏</div>
+    <h1 class="hero-title" id="siteName">杏仁的碎碎念</h1>
+    <p class="hero-subtitle" id="siteSubtitle">欢迎来到杏仁的小窝 ✿ 留下你的碎碎念吧</p>
+  </header>
+
+  <!-- 标签页 -->
+  <nav class="tabs" id="tabs">
+    <button class="tab is-active" data-tab="note">
+      <span class="tab-emoji">🌙</span>杏仁的碎碎念
+    </button>
+    <button class="tab" data-tab="guest">
+      <span class="tab-emoji">💌</span>友友们的留言
+    </button>
+  </nav>
+
+  <!-- ============ 杏仁的碎碎念 ============ -->
+  <section class="panel" id="panel-note">
+    <!-- 管理员发布入口 -->
+    <div class="admin-bar" id="adminBarNote" hidden>
+      <button class="btn btn-admin" id="btnToggleNoteComposer">🌱 发布碎碎念</button>
+    </div>
+
+    <!-- 管理员发布碎碎念 -->
+    <div class="composer" id="noteComposer" hidden>
+      <div class="composer-head">
+        <span class="composer-title">发布一条碎碎念 🌙</span>
+      </div>
+      <div class="row row-avatar">
+        <div class="avatar-box" id="noteAvatarPreview">杏</div>
+        <button class="btn btn-ghost" id="btnNoteAvatar">上传头像</button>
+        <input type="file" id="noteAvatarInput" accept="image/*" hidden />
+      </div>
+      <textarea id="noteContent" class="composer-text" rows="4"
+        placeholder="今天想记点什么呀……"></textarea>
+      <div class="image-preview-wrap" id="noteImagePreviewWrap" hidden>
+        <img id="noteImagePreview" alt="预览" />
+        <button class="btn-remove" id="btnRemoveNoteImage" title="移除图片">×</button>
+      </div>
+      <div class="composer-foot">
+        <button class="btn btn-ghost" id="btnNoteImage">🖼 添加图片</button>
+        <input type="file" id="noteImageInput" accept="image/*" hidden />
+        <span class="char-count" id="noteCharCount">0</span>
+        <button class="btn btn-primary" id="btnSubmitNote">发布</button>
+      </div>
+    </div>
+
+    <div class="feed" id="noteFeed"></div>
+    <div class="feed-empty" id="noteEmpty" hidden>还没有碎碎念，等你来写第一句呀 ✨</div>
+    <div class="load-more-wrap">
+      <button class="btn btn-ghost load-more" id="noteLoadMore" hidden>加载更多</button>
+    </div>
+  </section>
+
+  <!-- ============ 友友们的留言 ============ -->
+  <section class="panel" id="panel-guest" hidden>
+    <!-- 留言编辑器（访客可见） -->
+    <div class="composer" id="guestComposer">
+      <div class="composer-head">
+        <span class="composer-title">给杏仁留句话吧 💌</span>
+      </div>
+      <div class="row row-avatar">
+        <div class="avatar-box" id="guestAvatarPreview">友</div>
+        <div class="row-fields">
+          <input type="text" id="guestName" class="input-name" maxlength="20"
+            placeholder="你的名字（可留空）" />
+          <div class="avatar-actions">
+            <button class="btn btn-ghost btn-sm" id="btnGuestAvatar">上传头像</button>
+            <input type="file" id="guestAvatarInput" accept="image/*" hidden />
+          </div>
+        </div>
+      </div>
+      <textarea id="guestContent" class="composer-text" rows="4"
+        placeholder="想说的话……"></textarea>
+      <div class="image-preview-wrap" id="guestImagePreviewWrap" hidden>
+        <img id="guestImagePreview" alt="预览" />
+        <button class="btn-remove" id="btnRemoveGuestImage" title="移除图片">×</button>
+      </div>
+      <!-- 可见性选择 -->
+      <div class="visibility-row">
+        <span class="visibility-label">谁能看到：</span>
+        <div class="seg" id="guestVisibility">
+          <button class="seg-item is-active" data-vis="public">🌏 公开可见</button>
+          <button class="seg-item" data-vis="private">🤫 仅杏仁可见</button>
+        </div>
+      </div>
+      <div class="composer-foot">
+        <button class="btn btn-ghost" id="btnGuestImage">🖼 添加图片</button>
+        <input type="file" id="guestImageInput" accept="image/*" hidden />
+        <span class="char-count" id="guestCharCount">0</span>
+        <button class="btn btn-primary" id="btnSubmitGuest">提交留言</button>
+      </div>
+    </div>
+
+    <div class="feed" id="guestFeed"></div>
+    <div class="feed-empty" id="guestEmpty" hidden>还没有留言，快来做第一个吧 🎉</div>
+    <div class="load-more-wrap">
+      <button class="btn btn-ghost load-more" id="guestLoadMore" hidden>加载更多</button>
+    </div>
+  </section>
+
+  <!-- 页脚 -->
+  <footer class="footer">
+    <p class="footer-text">♡ 杏仁的小窝 · 愿我们都被温柔以待 ♡</p>
+    <button class="footer-admin" id="btnOpenAdmin">管理</button>
+    <button class="footer-admin" id="btnLogout" hidden>退出管理</button>
+  </footer>
+
+  <!-- 图片灯箱 -->
+  <div class="lightbox" id="lightbox" hidden>
+    <img id="lightboxImg" alt="大图" />
+  </div>
+
+  <!-- 管理员密码弹窗 -->
+  <div class="modal-mask" id="adminModal" hidden>
+    <div class="modal">
+      <h3 class="modal-title">🔒 管理员验证</h3>
+      <p class="modal-desc">输入管理员密码，即可发布碎碎念、查看仅你可见的留言</p>
+      <input type="password" id="adminPassword" class="input-name"
+        placeholder="请输入密码" autocomplete="off" />
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="btnAdminCancel">取消</button>
+        <button class="btn btn-primary" id="btnAdminConfirm">确定</button>
+      </div>
+      <p class="modal-error" id="adminError"></p>
+    </div>
+  </div>
+
+  <!-- 提示气泡 -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="https://static.cloudbase.net/cloudbase-js-sdk/2.28.6/cloudbase.full.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
