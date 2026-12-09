@@ -597,6 +597,7 @@
 
   // ---------- 启动 ----------
   function boot() {
+    bindEvents();
     document.getElementById('siteName').textContent = CFG.siteName || '杏仁的碎碎念';
     document.getElementById('siteSubtitle').textContent = CFG.subtitle || '欢迎来到杏仁的小窝 ✿';
     document.title = CFG.siteName || '杏仁的碎碎念';
