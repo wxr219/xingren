@@ -1,11 +1,12 @@
 /* ============================================================
-   杏仁小站 · 主逻辑（腾讯云开发 CloudBase 版）
+   杏仁小站 · 主逻辑（Supabase 版）
    ============================================================ */
 (function () {
   'use strict';
 
   const CFG = window.SITE_CONFIG || {};
-  const COLLECTION = 'messages';
+  const TABLE = 'messages';
+  const BUCKET = 'images';
 
   // ---------- 工具函数 ----------
   const $ = (sel) => document.querySelector(sel);
@@ -57,43 +58,17 @@
     return PASTELS[h % PASTELS.length];
   }
 
-  // ---------- CloudBase 初始化 ----------
-  let app = null, db = null, configured = false;
+  // ---------- Supabase 初始化 ----------
+  let client = null, configured = false;
 
-  function initCloudbase() {
-    const cloudbase = window.cloudbase;
-    const env = CFG.cloudbaseEnv || '';
-    if (!cloudbase || !env || env.indexOf('在这里填写') >= 0) return false;
-    app = cloudbase.init({
-      env: env,
-      region: CFG.cloudbaseRegion || 'ap-shanghai',
-    });
-    db = app.database();
+  function initSupabase() {
+    const supabase = window.supabase;
+    const url = CFG.supabaseUrl || '';
+    const key = CFG.supabaseAnonKey || '';
+    if (!supabase || !supabase.createClient) return false;
+    if (!url || url.indexOf('在这里填写') >= 0 || !key || key.indexOf('在这里填写') >= 0) return false;
+    client = supabase.createClient(url, key);
     configured = true;
-    return true;
-  }
-
-  // auth 在 v2 是方法 app.auth()，在 v3 是对象 app.auth，做兼容
-  function getAuth() {
-    const a = app.auth;
-    return (typeof a === 'function') ? a.call(app, { persistence: 'local' }) : a;
-  }
-
-  // 匿名登录（无需注册）
-  async function ensureAuth() {
-    const auth = getAuth();
-    // 先看是否已登录（匿名状态会被本地持久化）
-    try {
-      const st = await auth.getLoginState();
-      if (st) return true;
-    } catch (e) { /* 忽略，继续走匿名登录 */ }
-    // 未登录则匿名登录
-    let res;
-    try { res = await auth.signInAnonymously({}); }
-    catch (e) { /* 忽略，下面统一判断 */ }
-    if (res && res.error) {
-      throw new Error((res.error && res.error.message) || '匿名登录失败');
-    }
     return true;
   }
 
@@ -126,59 +101,40 @@
     return await new Promise((res) => canvas.toBlob(res, 'image/jpeg', quality));
   }
 
-  // 上传图片到云存储，返回 fileID（cloud://...）
+  // 上传图片，返回公开访问 URL
   async function uploadImage(blob) {
-    const name = 'messages/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.jpg';
-    const res = await app.uploadFile({ cloudPath: name, filePath: blob });
-    return res.fileID;
-  }
-
-  // 把一批 fileID 换成临时访问链接
-  async function resolveFileUrls(fileIds) {
-    const unique = [...new Set(fileIds.filter(Boolean))];
-    if (!unique.length) return new Map();
-    try {
-      const res = await app.getTempFileURL({ fileList: unique });
-      const map = new Map();
-      (res.fileList || []).forEach((item) => {
-        if (item && item.fileID && (item.tempFileURL || item.download_url)) {
-          map.set(item.fileID, item.tempFileURL || item.download_url);
-        }
-      });
-      return map;
-    } catch (e) {
-      console.error('getTempFileURL failed', e);
-      return new Map();
-    }
+    const path = Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.jpg';
+    const { error } = await client.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
+    if (error) throw error;
+    const { data } = client.storage.from(BUCKET).getPublicUrl(path);
+    return data.publicUrl;
   }
 
   // ---------- 数据读写 ----------
   async function saveMessage(fields) {
-    const res = await db.collection(COLLECTION).add({
+    const { error } = await client.from(TABLE).insert({
       author: fields.author || '',
-      avatarFileId: fields.avatarFileId || '',
+      avatar_url: fields.avatarUrl || '',
       content: fields.content || '',
-      imageFileId: fields.imageFileId || '',
+      image_url: fields.imageUrl || '',
       section: fields.section,
       visibility: fields.visibility || 'public',
-      createdAt: Date.now(),
     });
-    return res;
+    if (error) throw error;
   }
 
   function noteQuery() {
-    return db.collection(COLLECTION).where({ section: 'note' }).orderBy('createdAt', 'desc');
+    return client.from(TABLE).select('*').eq('section', 'note');
   }
   function guestQuery(includePrivate) {
-    let q = db.collection(COLLECTION);
-    q = includePrivate
-      ? q.where({ section: 'guest' })
-      : q.where({ section: 'guest', visibility: 'public' });
-    return q.orderBy('createdAt', 'desc');
+    let q = client.from(TABLE).select('*').eq('section', 'guest');
+    if (!includePrivate) q = q.eq('visibility', 'public');
+    return q;
   }
 
   async function removeMessage(doc) {
-    await db.collection(COLLECTION).doc(doc._id).remove();
+    const { error } = await client.from(TABLE).delete().eq('id', doc.id);
+    if (error) throw error;
   }
 
   // ---------- 全局状态 ----------
@@ -215,35 +171,30 @@
     }
   }
 
-  async function setHeroAvatar() {
+  function setHeroAvatar() {
     const box = $('#heroAvatar');
-    const id = ls.get('xingren_admin_avatar');
-    if (id) {
-      const m = await resolveFileUrls([id]);
-      const url = m.get(id);
-      if (url) {
-        box.innerHTML = '';
-        box.style.background = 'transparent';
-        const img = document.createElement('img');
-        img.src = url; img.alt = '';
-        box.appendChild(img);
-      }
+    const url = ls.get('xingren_admin_avatar');
+    if (url) {
+      box.innerHTML = '';
+      box.style.background = 'transparent';
+      const img = document.createElement('img');
+      img.src = url; img.alt = '';
+      box.appendChild(img);
     }
   }
 
   // ---------- 卡片渲染 ----------
-  function makeCard(doc, urlMap) {
+  function makeCard(doc) {
     const author = (doc.author || '').trim() || CFG.defaultName || '匿名友友';
-    const avatarUrl = urlMap.get(doc.avatarFileId) || '';
+    const avatarUrl = doc.avatar_url || '';
     const content = doc.content || '';
-    const imageUrl = urlMap.get(doc.imageFileId) || '';
+    const imageUrl = doc.image_url || '';
     const isNote = doc.section === 'note';
     const isPrivate = doc.visibility === 'private';
 
     const card = document.createElement('div');
     card.className = 'card';
 
-    // 头部
     const head = document.createElement('div');
     head.className = 'card-head';
     const av = document.createElement('div');
@@ -263,7 +214,7 @@
     name.innerHTML = isNote ? '<span class="is-owner">' + esc(author) + '</span>' : esc(author);
     const time = document.createElement('div');
     time.className = 'card-time';
-    time.textContent = formatTime(doc.createdAt);
+    time.textContent = formatTime(doc.created_at);
     meta.appendChild(name); meta.appendChild(time);
     head.appendChild(av); head.appendChild(meta);
 
@@ -280,7 +231,6 @@
     }
     card.appendChild(head);
 
-    // 正文
     if (content) {
       const c = document.createElement('div');
       c.className = 'card-content';
@@ -288,7 +238,6 @@
       card.appendChild(c);
     }
 
-    // 图片
     if (imageUrl) {
       const wrap = document.createElement('div');
       wrap.className = 'card-image';
@@ -300,7 +249,6 @@
       card.appendChild(wrap);
     }
 
-    // 底部（管理员可删除）
     if (state.isAdmin) {
       const foot = document.createElement('div');
       foot.className = 'card-foot';
@@ -323,14 +271,16 @@
 
   // ---------- 加载信息流 ----------
   async function fetchAndRender(query, feedEl, offset, pageSize) {
-    const res = await query.limit(pageSize).skip(offset).get();
-    const docs = res.data || [];
-    // 收集所有图片 fileID，批量换临时链接
-    const fileIds = [];
-    docs.forEach((d) => { if (d.avatarFileId) fileIds.push(d.avatarFileId); if (d.imageFileId) fileIds.push(d.imageFileId); });
-    const urlMap = await resolveFileUrls(fileIds);
-    docs.forEach((d) => feedEl.appendChild(makeCard(d, urlMap)));
-    return docs.length;
+    // 多取一条，用来判断是否还有更多
+    const { data, error } = await query
+      .order('created_at', { ascending: false })
+      .range(offset, offset + pageSize);
+    if (error) throw error;
+    const rows = data || [];
+    const hasMore = rows.length > pageSize;
+    const show = rows.slice(0, pageSize);
+    show.forEach((d) => feedEl.appendChild(makeCard(d)));
+    return { count: show.length, hasMore };
   }
 
   async function loadNotes(reset) {
@@ -341,11 +291,11 @@
     const feed = $('#noteFeed');
     feed.appendChild(skeleton());
     try {
-      const count = await fetchAndRender(noteQuery(), feed, state.noteOffset, CFG.pageSize || 15);
+      const { count, hasMore } = await fetchAndRender(noteQuery(), feed, state.noteOffset, CFG.pageSize || 15);
       state.noteOffset += count;
-      state.noteHasMore = count >= (CFG.pageSize || 15);
+      state.noteHasMore = hasMore;
       $('#noteEmpty').hidden = !(state.noteOffset === 0);
-      $('#noteLoadMore').hidden = !state.noteHasMore;
+      $('#noteLoadMore').hidden = !hasMore;
     } catch (e) {
       toast('加载失败，请检查网络或配置');
       console.error(e);
@@ -363,11 +313,11 @@
     const feed = $('#guestFeed');
     feed.appendChild(skeleton());
     try {
-      const count = await fetchAndRender(guestQuery(state.isAdmin), feed, state.guestOffset, CFG.pageSize || 15);
+      const { count, hasMore } = await fetchAndRender(guestQuery(state.isAdmin), feed, state.guestOffset, CFG.pageSize || 15);
       state.guestOffset += count;
-      state.guestHasMore = count >= (CFG.pageSize || 15);
+      state.guestHasMore = hasMore;
       $('#guestEmpty').hidden = !(state.guestOffset === 0);
-      $('#guestLoadMore').hidden = !state.guestHasMore;
+      $('#guestLoadMore').hidden = !hasMore;
     } catch (e) {
       toast('加载失败，请检查网络或配置');
       console.error(e);
@@ -389,7 +339,7 @@
 
   // ---------- 提交留言（友友）----------
   async function submitGuest() {
-    if (!configured) { toast('请先在 js/config.js 里填写环境 ID'); return; }
+    if (!configured) { toast('请先在 js/config.js 里填写 Supabase 配置'); return; }
     const content = $('#guestContent').value.trim();
     const name = $('#guestName').value.trim();
     const hasImage = !!state.guestImageBlob;
@@ -398,23 +348,22 @@
     const btn = $('#btnSubmitGuest');
     btn.disabled = true; btn.textContent = '提交中…';
     try {
-      let avatarFileId = ls.get('xingren_guest_avatar') || '';
-      if (state.guestAvatarBlob) avatarFileId = await uploadImage(state.guestAvatarBlob);
-      let imageFileId = '';
-      if (hasImage) imageFileId = await uploadImage(state.guestImageBlob);
+      let avatarUrl = ls.get('xingren_guest_avatar') || '';
+      if (state.guestAvatarBlob) avatarUrl = await uploadImage(state.guestAvatarBlob);
+      let imageUrl = '';
+      if (hasImage) imageUrl = await uploadImage(state.guestImageBlob);
 
       await saveMessage({
         author: name || CFG.defaultName,
-        avatarFileId: avatarFileId,
+        avatarUrl: avatarUrl,
         content: content,
-        imageFileId: imageFileId,
+        imageUrl: imageUrl,
         section: 'guest',
         visibility: state.guestVisibility,
       });
 
-      // 记住名字和头像，方便下次
       if (name) ls.set('xingren_guest_name', name);
-      if (avatarFileId) ls.set('xingren_guest_avatar', avatarFileId);
+      if (avatarUrl) ls.set('xingren_guest_avatar', avatarUrl);
 
       toast(state.guestVisibility === 'private' ? '已悄悄发给杏仁 🤫' : '留言成功啦 🎉');
       resetGuestComposer();
@@ -438,17 +387,13 @@
     const remembered = ls.get('xingren_guest_avatar');
     const rememberedName = ls.get('xingren_guest_name') || '';
     if (rememberedName) $('#guestName').value = rememberedName;
-    if (remembered) {
-      // 头像存的是 fileID，换临时链接显示
-      resolveFileUrls([remembered]).then((m) => setAvatarPreview($('#guestAvatarPreview'), m.get(remembered), false));
-    } else {
-      setAvatarPreview($('#guestAvatarPreview'), rememberedName || '友', true);
-    }
+    if (remembered) setAvatarPreview($('#guestAvatarPreview'), remembered, false);
+    else setAvatarPreview($('#guestAvatarPreview'), rememberedName || '友', true);
   }
 
   // ---------- 提交碎碎念（杏仁）----------
   async function submitNote() {
-    if (!configured) { toast('请先在 js/config.js 里填写环境 ID'); return; }
+    if (!configured) { toast('请先在 js/config.js 里填写 Supabase 配置'); return; }
     const content = $('#noteContent').value.trim();
     const hasImage = !!state.noteImageBlob;
     if (!content && !hasImage) { toast('写点碎碎念或加张图吧 🌙'); return; }
@@ -456,20 +401,20 @@
     const btn = $('#btnSubmitNote');
     btn.disabled = true; btn.textContent = '发布中…';
     try {
-      let avatarFileId = ls.get('xingren_admin_avatar') || '';
-      if (state.noteAvatarBlob) avatarFileId = await uploadImage(state.noteAvatarBlob);
-      let imageFileId = '';
-      if (hasImage) imageFileId = await uploadImage(state.noteImageBlob);
+      let avatarUrl = ls.get('xingren_admin_avatar') || '';
+      if (state.noteAvatarBlob) avatarUrl = await uploadImage(state.noteAvatarBlob);
+      let imageUrl = '';
+      if (hasImage) imageUrl = await uploadImage(state.noteImageBlob);
 
       await saveMessage({
         author: CFG.ownerName || '杏仁',
-        avatarFileId: avatarFileId,
+        avatarUrl: avatarUrl,
         content: content,
-        imageFileId: imageFileId,
+        imageUrl: imageUrl,
         section: 'note',
         visibility: 'public',
       });
-      if (avatarFileId) ls.set('xingren_admin_avatar', avatarFileId);
+      if (avatarUrl) ls.set('xingren_admin_avatar', avatarUrl);
       setHeroAvatar();
 
       toast('碎碎念发布啦 🌙');
@@ -560,7 +505,6 @@
       c.classList.toggle('warn', n >= (CFG.maxContentLength || 1000));
     });
 
-    // 友友：头像
     $('#btnGuestAvatar').addEventListener('click', () => $('#guestAvatarInput').click());
     $('#guestAvatarInput').addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -571,7 +515,6 @@
       } catch (err) { toast('头像处理失败'); console.error(err); }
     });
 
-    // 友友：图片
     $('#btnGuestImage').addEventListener('click', () => $('#guestImageInput').click());
     $('#guestImageInput').addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -588,7 +531,6 @@
       $('#guestImagePreview').src = '';
     });
 
-    // 杏仁：头像
     $('#btnNoteAvatar').addEventListener('click', () => $('#noteAvatarInput').click());
     $('#noteAvatarInput').addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -599,7 +541,6 @@
       } catch (err) { toast('头像处理失败'); console.error(err); }
     });
 
-    // 杏仁：图片
     $('#btnNoteImage').addEventListener('click', () => $('#noteImageInput').click());
     $('#noteImageInput').addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -616,18 +557,14 @@
       $('#noteImagePreview').src = '';
     });
 
-    // 提交
     $('#btnSubmitGuest').addEventListener('click', submitGuest);
     $('#btnSubmitNote').addEventListener('click', submitNote);
 
-    // 加载更多
     $('#guestLoadMore').addEventListener('click', () => loadGuests(false));
     $('#noteLoadMore').addEventListener('click', () => loadNotes(false));
 
-    // 灯箱
     $('#lightbox').addEventListener('click', () => { $('#lightbox').hidden = true; });
 
-    // 管理员
     $('#btnOpenAdmin').addEventListener('click', () => { $('#adminModal').hidden = false; });
     $('#btnAdminCancel').addEventListener('click', () => { $('#adminModal').hidden = true; $('#adminPassword').value = ''; $('#adminError').textContent = ''; });
     $('#btnAdminConfirm').addEventListener('click', async () => {
@@ -652,38 +589,23 @@
       c.hidden = !c.hidden;
       if (!c.hidden) {
         const remembered = ls.get('xingren_admin_avatar');
-        if (remembered) {
-          resolveFileUrls([remembered]).then((m) => setAvatarPreview($('#noteAvatarPreview'), m.get(remembered), false));
-        } else {
-          setAvatarPreview($('#noteAvatarPreview'), CFG.ownerName || '杏仁', true);
-        }
+        if (remembered) setAvatarPreview($('#noteAvatarPreview'), remembered, false);
+        else setAvatarPreview($('#noteAvatarPreview'), CFG.ownerName || '杏仁', true);
       }
     });
   }
 
   // ---------- 启动 ----------
-  async function boot() {
+  function boot() {
     document.getElementById('siteName').textContent = CFG.siteName || '杏仁的碎碎念';
     document.getElementById('siteSubtitle').textContent = CFG.subtitle || '欢迎来到杏仁的小窝 ✿';
     document.title = CFG.siteName || '杏仁的碎碎念';
 
-    if (!initCloudbase()) {
+    if (!initSupabase()) {
       $('#noteFeed').innerHTML =
-        '<div class="feed-empty">⚠️ 还没配置云开发环境<br>请打开 <b>js/config.js</b>，填好 cloudbaseEnv（环境 ID）</div>';
+        '<div class="feed-empty">⚠️ 还没配置 Supabase<br>请打开 <b>js/config.js</b>，填好 supabaseUrl 和 supabaseAnonKey</div>';
       $('#guestEmpty').hidden = false;
-      $('#guestEmpty').textContent = '⚠️ 还没配置云开发环境，请先配置再分享哦';
-      return;
-    }
-
-    // 匿名登录
-    try {
-      await ensureAuth();
-    } catch (e) {
-      $('#noteFeed').innerHTML =
-        '<div class="feed-empty">⚠️ 匿名登录失败<br>请到云开发控制台「登录方式」里开启「匿名登录」</div>';
-      $('#guestEmpty').hidden = false;
-      $('#guestEmpty').textContent = '⚠️ 匿名登录失败，请检查控制台配置';
-      console.error(e);
+      $('#guestEmpty').textContent = '⚠️ 还没配置 Supabase，请先配置再分享哦';
       return;
     }
 
@@ -692,11 +614,8 @@
     const rememberedName = ls.get('xingren_guest_name') || '';
     if (rememberedName) $('#guestName').value = rememberedName;
     const rememberedAvatar = ls.get('xingren_guest_avatar');
-    if (rememberedAvatar) {
-      resolveFileUrls([rememberedAvatar]).then((m) => setAvatarPreview($('#guestAvatarPreview'), m.get(rememberedAvatar), false));
-    } else {
-      setAvatarPreview($('#guestAvatarPreview'), rememberedName || '友', true);
-    }
+    if (rememberedAvatar) setAvatarPreview($('#guestAvatarPreview'), rememberedAvatar, false);
+    else setAvatarPreview($('#guestAvatarPreview'), rememberedName || '友', true);
 
     setHeroAvatar();
     setAdmin(state.isAdmin);

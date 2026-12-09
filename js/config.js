@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  杏仁小站 · 站点配置（腾讯云开发 CloudBase 版）
+ *  杏仁小站 · 站点配置（Supabase 版）
  *  把下面的内容改成你自己的，然后就能用了
  * ============================================================
  */
@@ -10,14 +10,10 @@ window.SITE_CONFIG = {
   subtitle: '欢迎来到杏仁的小窝 ✿ 留下你的碎碎念吧',  // 副标题
   ownerName: '杏仁',                        // 「杏仁的碎碎念」栏目的作者名
 
-  // ---------- 腾讯云开发 CloudBase（必填）----------
-  // 在云开发控制台创建「环境」后，把环境 ID 填到这里。
-  // 形如：xingren-3gxxxxxx
-  cloudbaseEnv: 'xingren219406-d6gknuf9920605b8b',
-
-  // 环境所属地域（默认上海）。如果你的环境开在广州/北京/新加坡，改成对应的：
-  //   ap-shanghai / ap-guangzhou / ap-beijing / ap-singapore
-  cloudbaseRegion: 'ap-shanghai',
+  // ---------- Supabase（必填）----------
+  // 注册 https://supabase.com 并新建项目后，在「Project Settings → API」里复制下面两项。
+  supabaseUrl: 'https://wulxsgzpgheitvnuonwj.supabase.co',
+  supabaseAnonKey: 'sb_publishable_1uJ_hcN1KeOr8qWzCdFOcQ_EIhL0Op1',
 
   // ---------- 管理员密码（必填：用于「发布碎碎念」和「查看仅你可见的留言」）----------
   // 默认密码是：xingren2026
