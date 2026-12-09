@@ -26,6 +26,9 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
+/* 保证带 hidden 属性的元素真正隐藏（否则会被下面的 display 覆盖） */
+[hidden] { display: none !important; }
+
 html, body { height: 100%; }
 
 body {
